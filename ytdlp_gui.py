@@ -33,7 +33,7 @@ import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, ttk
 
 APP_NAME = "yt-dlp Studio"
-APP_VER = "1.3.7"
+APP_VER = "1.3.8"
 
 FROZEN = bool(getattr(sys, "frozen", False))
 APP_DIR = os.path.dirname(os.path.abspath(sys.executable)) if FROZEN else \
@@ -1656,6 +1656,10 @@ class App(tk.Tk):
         self._build_ui()
         self._apply_settings()
         self._center()
+        # 还在隐藏状态时就把标题栏设成深色、把窗口类背景刷成深色，
+        # 这样窗口第一次出现就是深色界面，不会先闪一下白色标题栏 / 白底
+        self._paint_window_bg_dark(self)
+        self._set_dark_titlebar()
         self.deiconify()
         self._set_dark_titlebar()
         self.after(60, self._center)
@@ -2566,6 +2570,53 @@ class App(tk.Tk):
         except Exception:
             pass
 
+    def _win_hwnd(self, win):
+        """取窗口的顶层 HWND（隐藏状态下也能取到）。"""
+        try:
+            win.update_idletasks()
+        except Exception:
+            pass
+        try:
+            hwnd = int(win.wm_frame(), 16)
+            if hwnd:
+                return hwnd
+        except Exception:
+            pass
+        try:
+            import ctypes
+            from ctypes import wintypes
+            u = ctypes.windll.user32
+            u.GetParent.argtypes = [wintypes.HWND]
+            u.GetParent.restype = wintypes.HWND
+            return int(u.GetParent(win.winfo_id()) or win.winfo_id())
+        except Exception:
+            return 0
+
+    def _paint_window_bg_dark(self, win):
+        """把 Tk 顶层窗口类的背景刷改成深色，避免首次显示时客户区闪白。"""
+        if not IS_WIN:
+            return
+        try:
+            import ctypes
+            from ctypes import wintypes
+            hwnd = self._win_hwnd(win)
+            if not hwnd:
+                return
+            h = T["bg"].lstrip("#")
+            r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+            color = r | (g << 8) | (b << 16)       # COLORREF = 0x00BBGGRR
+            gdi = ctypes.windll.gdi32
+            u = ctypes.windll.user32
+            gdi.CreateSolidBrush.argtypes = [wintypes.DWORD]
+            gdi.CreateSolidBrush.restype = wintypes.HANDLE
+            u.SetClassLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
+            u.SetClassLongPtrW.restype = ctypes.c_ssize_t
+            brush = gdi.CreateSolidBrush(color)
+            if brush:
+                u.SetClassLongPtrW(hwnd, -10, brush)   # GCLP_HBRBACKGROUND
+        except Exception:
+            pass
+
     def _set_dark_titlebar(self, win=None):
         if not IS_WIN:
             return
@@ -2573,23 +2624,24 @@ class App(tk.Tk):
         self._dwmerr = None
         try:
             import ctypes
-            target.update_idletasks()
-            try:
-                hwnd = int(target.wm_frame(), 16)
-            except Exception:
-                hwnd = ctypes.windll.user32.GetParent(target.winfo_id())
+            from ctypes import wintypes
+            hwnd = self._win_hwnd(target)
+            if not hwnd:
+                return
+            dwm = ctypes.windll.dwmapi
+            dwm.DwmSetWindowAttribute.argtypes = [wintypes.HWND, wintypes.DWORD,
+                                                  ctypes.c_void_p, wintypes.DWORD]
+            dwm.DwmSetWindowAttribute.restype = ctypes.c_long
             val = ctypes.c_int(1)
             for attr in (20, 19):
-                hr = ctypes.windll.dwmapi.DwmSetWindowAttribute(
-                    hwnd, attr, ctypes.byref(val), ctypes.sizeof(val))
+                hr = dwm.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(val), ctypes.sizeof(val))
                 self._dwmerr = (attr, hr)
                 if hr == 0:
                     break
             # Win11：直接指定标题栏 / 边框颜色（0x00BBGGRR）
             for attr, color in ((35, 0x00221915), (36, 0x00222127), (34, 0x00F5EDE9)):
                 c = ctypes.c_int(color)
-                ctypes.windll.dwmapi.DwmSetWindowAttribute(
-                    hwnd, attr, ctypes.byref(c), ctypes.sizeof(c))
+                dwm.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(c), ctypes.sizeof(c))
         except Exception as ex:
             self._dwmerr = ("exc", str(ex))
 
@@ -2638,9 +2690,11 @@ class App(tk.Tk):
         if not self._log_placed:
             self._place_popup(win, self._log_w, self._log_h, prefer="right")
             self._log_placed = True
+            self._apply_popup_icon(win)
+            self._paint_window_bg_dark(win)
+            self._set_dark_titlebar(win)
         win.deiconify()
         win.lift()
-        self._apply_popup_icon(win)
         self._set_dark_titlebar(win)
         self._log_visible = True
         self.log_open = True
@@ -2680,9 +2734,11 @@ class App(tk.Tk):
                 pass
             self._place_popup(win, req_w, max(self.px(280), req_h), prefer="center")
             self._adv_placed = True
+            self._apply_popup_icon(win)
+            self._paint_window_bg_dark(win)
+            self._set_dark_titlebar(win)
         win.deiconify()
         win.lift()
-        self._apply_popup_icon(win)
         self._set_dark_titlebar(win)
         self._adv_visible = True
         self.adv_open = True
@@ -3690,6 +3746,7 @@ class App(tk.Tk):
         y = max(ay + self.px(8), min(y, ay + ah - h - self.px(8)))
         win.geometry("%dx%d+%d+%d" % (w, h, x, y))
         self._apply_popup_icon(win)
+        self._paint_window_bg_dark(win)
         self._set_dark_titlebar(win)
         win.deiconify()
         win.lift()
@@ -4512,6 +4569,7 @@ class App(tk.Tk):
         except Exception:
             pass
         self._apply_popup_icon(dlg)
+        self._paint_window_bg_dark(dlg)
         self._set_dark_titlebar(dlg)
         dlg.deiconify()
         dlg.lift()
