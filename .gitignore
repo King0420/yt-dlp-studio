@@ -1,0 +1,19 @@
+# 第三方可执行文件（首次启动会自动下载到 bin/）
+bin/
+
+# 打包产物与构建缓存
+dist/
+build/
+__pycache__/
+*.pyc
+*.pyo
+
+# 个人配置、Cookies 与日志（可能包含本机路径或账号登录凭证）
+settings.json
+cookies*.txt
+log/
+metrics.txt
+
+# 系统文件
+Thumbs.db
+.DS_Store
