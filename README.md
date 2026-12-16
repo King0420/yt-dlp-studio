@@ -4,6 +4,15 @@
 
 界面用 Python 标准库 tkinter 手写（无第三方 GUI 依赖）。除了下载视频和自动更新依赖，程序不会主动联网。
 
+## 下载
+
+不想装 Python 的话，直接到 [Releases](https://github.com/King0420/yt-dlp-studio/releases) 下载打包好的 Windows 绿色版 `yt-dlp-Studio-v1.3.7-win64.zip`：
+
+1. 解压到任意文件夹（内含 `yt-dlp Studio.exe`、`_internal` 运行库和 `bin` 依赖，yt-dlp / ffmpeg / QuickJS 都已带齐，解压即用）；
+2. 双击 `yt-dlp Studio.exe` 即可，不需要安装；配置和 Cookies 会保存在该文件夹里。
+
+也可以从源码运行：需要 Python 3.8+（带 tkinter），双击 `启动.bat` 或执行 `python ytdlp_gui.py`；首次运行会自动下载 yt-dlp / ffmpeg / QuickJS 到 `bin/`。
+
 ![界面预览](assets/screenshot.png)
 
 ---
